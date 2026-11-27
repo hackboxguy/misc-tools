@@ -591,4 +591,31 @@ if [ -d "$repo_root/../br-wrapper/package/qvue-warp" ]; then
     grep -Fq 'micropanel-display-type: 3x-qvue' "$unit_in" || fail "qvue-warpd.service.in: no 3x-qvue ExecCondition"
 fi
 
+# --- display-hub (the display-side I2C owner) --------------------------------------------
+# Both lists, after als-dimmer; enabled by its hook; als-dimmer's hub mode only by the switch,
+# which the builder validates, stamps and forwards.
+dh_hook="$board/packages/display-hub-hook.sh"
+[ -x "$dh_hook" ] || fail "display-hub hook missing or not executable: $dh_hook"
+bash -n "$dh_hook"
+for list in hooks.txt hooks-ab.txt; do
+    als_line=$(grep -n '^packages/als-dimmer-hook\.sh|' "$board/$list" | cut -d: -f1)
+    dh_line=$(grep -n '^packages/display-hub-hook\.sh|https://github.com/hackboxguy/display-hub.git|' "$board/$list" | cut -d: -f1)
+    [ -n "$dh_line" ] || fail "$list does not run the display-hub hook with its repo"
+    [ -n "$als_line" ] && [ "$als_line" -lt "$dh_line" ] || fail "$list: als-dimmer must come before display-hub"
+done
+for needle in 'systemctl enable "$DH_PREFIX"/lib/systemd/system/display-hub.service' \
+              'HUB_MODE="${ALS_DIMMER_HUB_MODE:-0}"' 'if [ "$HUB_MODE" = 1 ]; then' \
+              "grep -aq 'ALS_DIMMER_DISPLAY_HUB'" '-DDISPLAY_HUB_BUILD_TESTS=OFF'; do
+    grep -Fq -- "$needle" "$dh_hook" || fail "display-hub hook lacks: $needle"
+done
+# The drop-in is installed only inside the HUB_MODE=1 branch
+awk '/^if \[ "\$HUB_MODE" = 1 \]; then$/ { inside = 1; next } inside && /^else$/ { inside = 0 } !inside && /install .*\$DROPIN"$/ { bad = 1 } END { exit bad }' "$dh_hook" || \
+    fail "display-hub hook installs the als-dimmer drop-in outside its ALS_DIMMER_HUB_MODE=1 branch"
+grep -Eq '^ALS_DIMMER_HUB_MODE=0([[:space:]]|$)' "$conf" || fail 'board.conf: ALS_DIMMER_HUB_MODE is not 0'
+printf '%s\n' "$imager_invocation" | grep -Fq 'ALS_DIMMER_HUB_MODE=' || fail 'builder does not pass ALS_DIMMER_HUB_MODE to the imager'
+grep -Fq 'in+=("als-dimmer-hub-mode:$ALS_DIMMER_HUB_MODE")' "$builder" || fail 'builder does not stamp ALS_DIMMER_HUB_MODE'
+for deps in runtime-deps.txt runtime-deps-ab.txt; do
+    grep -Fqx nlohmann-json3-dev "$board/$deps" || fail "$deps lacks nlohmann-json3-dev (display-hub's system JSON)"
+done
+
 echo "micropanel A/B static contract: ok"

@@ -217,6 +217,7 @@ CLUSTER_SERVICE_ENV="${CLUSTER_SERVICE:-}"
 CLUSTER_PRUNE_ENV="${CLUSTER_PRUNE:-}"
 CLUSTER_DATA_ENV_ENV="${CLUSTER_DATA_ENV:-}"
 CLUSTER_EMULATOR_PORT_ENV="${CLUSTER_EMULATOR_PORT:-}"
+ALS_DIMMER_HUB_MODE_ENV="${ALS_DIMMER_HUB_MODE:-}"
 if [ $PROFILE_ONLY -eq 0 ]; then
     BOARD_DIR="$BOARD_CONFIGS_DIR/$BOARD"
     BOARD_CONF="$BOARD_DIR/board.conf"
@@ -256,6 +257,11 @@ CLUSTER_DATA_ENV="${CLUSTER_DATA_ENV_ENV:-$(resolve_cfg CLUSTER_DATA_ENV)}"
 case "${CLUSTER_SERVICE:-}" in ""|0|1) ;; *) die "CLUSTER_SERVICE must be 0 or 1, got '$CLUSTER_SERVICE'" ;; esac
 case "${CLUSTER_PRUNE:-}" in ""|0|1) ;; *) die "CLUSTER_PRUNE must be 0 or 1, got '$CLUSTER_PRUNE'" ;; esac
 case "${CLUSTER_DATA_ENV:-}" in ""|0|1) ;; *) die "CLUSTER_DATA_ENV must be 0 or 1, got '$CLUSTER_DATA_ENV'" ;; esac
+# display-hub-hook.sh: ALS_DIMMER_HUB_MODE=1 also installs als-dimmer's hub-mode drop-in, so the
+# image boots with als-dimmer on the display-hub socket instead of /dev/i2c-1. Empty = the
+# hook's default, 0 (hub installed and enabled, als-dimmer direct).
+ALS_DIMMER_HUB_MODE="${ALS_DIMMER_HUB_MODE_ENV:-$(resolve_cfg ALS_DIMMER_HUB_MODE)}"
+case "${ALS_DIMMER_HUB_MODE:-}" in ""|0|1) ;; *) die "ALS_DIMMER_HUB_MODE must be 0 or 1, got '$ALS_DIMMER_HUB_MODE'" ;; esac
 # The bench emulator's TCP control port (car-can-emulator-hook.sh). Empty = the
 # emulator's own default, 8080; micropanel moves it, because Kodi's web
 # interface (the Stream Deck's media keys) and the pattern generator's remote
@@ -687,6 +693,7 @@ apps_stamp_inputs() {
     [ -n "${CLUSTER_PRUNE:-}" ] && in+=("cluster-prune:$CLUSTER_PRUNE")
     [ -n "${CLUSTER_DATA_ENV:-}" ] && in+=("cluster-data-env:$CLUSTER_DATA_ENV")
     [ -n "${CLUSTER_EMULATOR_PORT:-}" ] && in+=("cluster-emulator-port:$CLUSTER_EMULATOR_PORT")
+    [ -n "${ALS_DIMMER_HUB_MODE:-}" ] && in+=("als-dimmer-hub-mode:$ALS_DIMMER_HUB_MODE")
     [ "$HOOK_LIST" != "none" ] && [ -n "$HOOK_LIST" ] && in+=("file:$HOOK_LIST")
     local h d entry url ref
     for h in "${HOOK_SCRIPTS[@]}"; do in+=("file:$h"); done
@@ -1209,6 +1216,7 @@ run_stage_apps() {
     MICROPANEL_TOUCH_REVISION="$MICROPANEL_TOUCH_REVISION" \
     MICROPANEL_TOUCH_APP_REPO="${MICROPANEL_TOUCH_APP_REPO:-}" \
     AB_MANIFEST_PATH="$([ "$AB_LAYOUT" = "1" ] && printf '%s' "${AB_MANIFEST_PATH:-}")" \
+    ALS_DIMMER_HUB_MODE="${ALS_DIMMER_HUB_MODE:-}" \
     CLUSTER_SOURCE="${CLUSTER_SOURCE:-}" CLUSTER_SERVICE="${CLUSTER_SERVICE:-}" CLUSTER_PRUNE="${CLUSTER_PRUNE:-}" CLUSTER_DATA_ENV="${CLUSTER_DATA_ENV:-}" CLUSTER_EMULATOR_PORT="${CLUSTER_EMULATOR_PORT:-}" "$IMAGER" \
         --mode=incremental \
         --baseimage="$APPS_INPUT" \

@@ -48,6 +48,12 @@ packages/micropanel-hook.sh|https://github.com/hackboxguy/micropanel.git|main|/h
 #there re-triggers the apps stage and this hook re-clones the selector with it.
 packages/als-dimmer-hook.sh|https://github.com/hackboxguy/als-dimmer.git|main|/home/pi/als-dimmer|
 
+#display-hub: the one owner of the display-side I2C devices (FPGA, IOC), served on
+#/run/display-hub/display-hub.sock; installed and enabled. als-dimmer's hub mode is
+#board.conf ALS_DIMMER_HUB_MODE (0 = direct I2C, the default); after the als-dimmer line,
+#which installs the binary the hook checks when it is 1.
+packages/display-hub-hook.sh|https://github.com/hackboxguy/display-hub.git|main|/home/pi/display-hub|
+
 #streamdeck-ctrl hook - screen name passed via HOOK_GIT_TAG field
 packages/streamdeck-ctrl-hook.sh|https://github.com/hackboxguy/streamdeck-ctrl.git|display-control|/home/pi/streamdeck-ctrl|socat
 

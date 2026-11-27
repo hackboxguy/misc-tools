@@ -79,6 +79,11 @@ cmake --build build -j"$(nproc)" > /dev/null
 # lib/systemd/system/display-hub.service and share/display-hub/als-dimmer-20-display-hub.conf.
 echo "[5/5] Installing display-hub to $DH_PREFIX..."
 cmake --install build > /dev/null
+# The socket is root:display-hub 0660 (configs/display-hub.json socket.group): pi-run clients
+# (display-hub-web) reach it through the group; root clients (als-dimmer, fpd-hid-bridge) as
+# before. Without the group the hub keeps root:root and logs it.
+getent group display-hub >/dev/null || groupadd --system display-hub
+usermod -aG display-hub pi
 systemctl enable "$DH_PREFIX"/lib/systemd/system/display-hub.service
 
 if [ "$HUB_MODE" = 1 ]; then

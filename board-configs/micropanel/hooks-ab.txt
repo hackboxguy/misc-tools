@@ -73,7 +73,12 @@ packages/display-hub-hook.sh|file://${REPOBINS}/display-hub|local|/home/pi/displ
 #password elsewhere). Runs as pi in the display-hub group, so it comes after the display-hub
 #line, which creates the group.
 #Private repo as well: from board.conf SOURCES, as a local source.
-../../custom-pi-imager/packages/generic-package-hook.sh|file://${REPOBINS}/display-hub-web|local|/home/pi/display-hub-web||systemctl enable /home/pi/display-hub-web/lib/systemd/system/display-hub-web.service|
+#In-system update from the page (display-hub-web docs/api.md §8): install-system.sh copies its
+#root-owned parts out of the pi-owned prefix (update-run/update-reboot to
+#/usr/local/lib/display-hub-web, the two on-demand units to /etc/systemd/system, never enabled,
+#and the sudoers entry, checked with visudo -cf). Inert without the A/B engine (hooks.txt): the
+#gateway shows no update section when /usr/local/bin/ab-update is absent.
+../../custom-pi-imager/packages/generic-package-hook.sh|file://${REPOBINS}/display-hub-web|local|/home/pi/display-hub-web||systemctl enable /home/pi/display-hub-web/lib/systemd/system/display-hub-web.service; sh /home/pi/display-hub-web/share/display-hub-web/system/install-system.sh /home/pi/display-hub-web|
 
 #streamdeck-ctrl hook - screen name passed via HOOK_GIT_TAG field
 packages/streamdeck-ctrl-hook.sh|https://github.com/hackboxguy/streamdeck-ctrl.git|display-control|/home/pi/streamdeck-ctrl|socat

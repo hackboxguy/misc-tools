@@ -56,12 +56,14 @@ packages/als-dimmer-hook.sh|https://github.com/hackboxguy/als-dimmer.git|main|/h
 #/run/display-hub/display-hub.sock; installed and enabled. als-dimmer's hub mode is
 #board.conf ALS_DIMMER_HUB_MODE (0 = direct I2C, the default); after the als-dimmer line,
 #which installs the binary the hook checks when it is 1.
-packages/display-hub-hook.sh|https://github.com/hackboxguy/display-hub.git|main|/home/pi/display-hub|
+#The repo is private: cloned on the build host (board.conf SOURCES), passed as a local source.
+packages/display-hub-hook.sh|file://${REPOBINS}/display-hub|local|/home/pi/display-hub|
 
 #display-hub-web: the display settings web UI (port 80; no login over the USB-C link, the
 #password elsewhere). Runs as pi in the display-hub group, so it comes after the display-hub
 #line, which creates the group.
-../../custom-pi-imager/packages/generic-package-hook.sh|https://github.com/hackboxguy/display-hub-web.git|main|/home/pi/display-hub-web||systemctl enable /home/pi/display-hub-web/lib/systemd/system/display-hub-web.service|
+#Private repo as well: from board.conf SOURCES, as a local source.
+../../custom-pi-imager/packages/generic-package-hook.sh|file://${REPOBINS}/display-hub-web|local|/home/pi/display-hub-web||systemctl enable /home/pi/display-hub-web/lib/systemd/system/display-hub-web.service|
 
 #streamdeck-ctrl hook - screen name passed via HOOK_GIT_TAG field
 packages/streamdeck-ctrl-hook.sh|https://github.com/hackboxguy/streamdeck-ctrl.git|display-control|/home/pi/streamdeck-ctrl|socat

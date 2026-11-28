@@ -599,8 +599,8 @@ dh_hook="$board/packages/display-hub-hook.sh"
 bash -n "$dh_hook"
 for list in hooks.txt hooks-ab.txt; do
     als_line=$(grep -n '^packages/als-dimmer-hook\.sh|' "$board/$list" | cut -d: -f1)
-    dh_line=$(grep -n '^packages/display-hub-hook\.sh|https://github.com/hackboxguy/display-hub.git|' "$board/$list" | cut -d: -f1)
-    [ -n "$dh_line" ] || fail "$list does not run the display-hub hook with its repo"
+    dh_line=$(grep -n '^packages/display-hub-hook\.sh|file://${REPOBINS}/display-hub|local|' "$board/$list" | cut -d: -f1)
+    [ -n "$dh_line" ] || fail "$list does not run the display-hub hook on its local source"
     [ -n "$als_line" ] && [ "$als_line" -lt "$dh_line" ] || fail "$list: als-dimmer must come before display-hub"
 done
 for needle in 'systemctl enable "$DH_PREFIX"/lib/systemd/system/display-hub.service' \

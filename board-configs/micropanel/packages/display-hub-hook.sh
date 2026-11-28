@@ -24,13 +24,23 @@ echo ""
 #       transport (its display-hub branch, commit B or later): the hook refuses otherwise,
 #       because an older als-dimmer ignores the switch and would silently run direct.
 #
+# The repo is private. A clone inside the chroot would ask for a GitHub login, so board.conf's
+# SOURCES clones it on the build host (with the invoking user's stored credentials) and the
+# hook list passes it as a local source (HOOK_LOCAL_SOURCE).
+#
 # Usage in hooks.txt (after the als-dimmer line, which installs what HUB_MODE=1 checks):
-#   packages/display-hub-hook.sh|https://github.com/hackboxguy/display-hub.git|main|/home/pi/display-hub|
+#   packages/display-hub-hook.sh|file://${REPOBINS}/display-hub|local|/home/pi/display-hub|
 
-# Repo, ref and prefix from the hook-list line (the apps stamp tracks the line's repo), with the
-# same values as fallbacks when the hook is run outside the imager.
+# groupadd and usermod live in /usr/sbin, which the chroot's PATH does not carry.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Source and prefix from the hook-list line (the apps stamp tracks the local source directory).
+# Without a local source the hook clones DH_REPO @ DH_REF; that needs a public repo or stored
+# credentials, and fails instead of asking (GIT_TERMINAL_PROMPT=0).
+DH_SRC="${HOOK_LOCAL_SOURCE:-}"
 DH_REPO="${HOOK_GIT_REPO:-https://github.com/hackboxguy/display-hub.git}"
 DH_REF="${HOOK_GIT_TAG:-main}"
+case "$DH_REPO" in file://*) [ -n "$DH_SRC" ] || DH_SRC="${DH_REPO#file://}" ;; esac
 DH_PREFIX="${HOOK_INSTALL_DEST:-/home/pi/display-hub}"
 HUB_MODE="${ALS_DIMMER_HUB_MODE:-0}"
 ALS_PREFIX=/home/pi/als-dimmer
@@ -43,7 +53,7 @@ case "$HUB_MODE" in
 esac
 
 echo "Running inside chroot environment"
-echo "  Repo:     $DH_REPO @ $DH_REF"
+if [ -n "$DH_SRC" ]; then echo "  Source:   $DH_SRC (local)"; else echo "  Repo:     $DH_REPO @ $DH_REF"; fi
 echo "  Prefix:   $DH_PREFIX"
 echo "  als-dimmer hub mode at boot: $HUB_MODE"
 echo ""
@@ -56,12 +66,21 @@ echo "[1/5] Installing build dependencies..."
 apt-get update -qq
 apt-get install -y cmake g++ make git
 
-echo "[2/5] Cloning display-hub ($DH_REPO @ $DH_REF)..."
-cd /tmp
-rm -rf /tmp/display-hub
-git clone --depth 1 --branch "$DH_REF" "$DH_REPO" display-hub
-cd display-hub
-echo "  revision: $(git rev-parse HEAD)"
+if [ -n "$DH_SRC" ]; then
+    echo "[2/5] Using the local display-hub source ($DH_SRC)..."
+    [ -f "$DH_SRC/CMakeLists.txt" ] \
+        || { echo "ERROR: no display-hub source in '$DH_SRC' (display-hub in board.conf SOURCES?)"; exit 1; }
+    cd "$DH_SRC"
+    rm -rf build
+else
+    echo "[2/5] Cloning display-hub ($DH_REPO @ $DH_REF)..."
+    DH_SRC=/tmp/display-hub
+    rm -rf "$DH_SRC"
+    GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch "$DH_REF" "$DH_REPO" "$DH_SRC" \
+        || { echo "ERROR: cannot clone $DH_REPO without a login (private repo: pass it as a local source)"; exit 1; }
+    cd "$DH_SRC"
+fi
+echo "  revision: $(git -c safe.directory='*' rev-parse HEAD 2>/dev/null || echo unknown)"
 
 # The options the rig's gate ran with (RelWithDebInfo, tests off). The unit's ExecStart and
 # --config come from the prefix (systemd/display-hub.service.in).
@@ -110,7 +129,7 @@ fi
 
 echo "Cleaning up build artifacts..."
 cd /
-rm -rf /tmp/display-hub
+rm -rf "$DH_SRC"
 
 # NOTE: Build dependencies will be purged by main script
 

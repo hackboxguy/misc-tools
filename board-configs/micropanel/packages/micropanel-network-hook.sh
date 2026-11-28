@@ -56,6 +56,14 @@
 #
 # Board-specific: the rfkill state file is named after the Pi 4's WiFi device
 # (platform-fe300000.mmcnr); a Pi 5 board needs its own name.
+#  7. The web UI's name, http://display-diagnostics-tool.local/ (display-hub-web): avahi's
+#     host name, so a PC on the same LAN segment finds the device by that name instead of
+#     raspberrypi.local. A second unit on the same LAN is renamed by avahi to
+#     display-diagnostics-tool-2 (and so on); on the USB-C link the plain name always
+#     works, because display-hub-web answers it there itself (its mdns.py), one unit per
+#     cable. IPv4 only: the web UI has no IPv6 listener, so avahi publishes no AAAA
+#     records (a browser would try them first). MICROPANEL_MDNS_NAME overrides the name;
+#     display-hub-web's config "names" must then name it too.
 set -euo pipefail
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -74,6 +82,9 @@ res_dropin=/etc/NetworkManager/dnsmasq-shared.d/91-micropanel-reservations.conf
 res_file=/var/lib/micropanel/dhcp-reservations
 radio_unit=micropanel-wifi-radio-restore.service
 radio_unit_src=${MICROPANEL_PREFIX:-/home/pi/micropanel}/share/network-manager-app/$radio_unit
+
+mdns_name=${MICROPANEL_MDNS_NAME:-display-diagnostics-tool}
+avahi_conf=/etc/avahi/avahi-daemon.conf
 
 # --- 1. The system dnsmasq off ------------------------------------------------
 systemctl disable dnsmasq.service 2>/dev/null || true
@@ -152,3 +163,15 @@ radio_ctl=$(sed -n 's/^ExecStart=\(.*\) wifi-radio-restore$/\1/p' "/etc/systemd/
 systemctl enable "$radio_unit"
 [ -L "/etc/systemd/system/NetworkManager.service.wants/$radio_unit" ] || die "$radio_unit is not enabled"
 say "WiFi switch restore: $radio_unit (before NetworkManager), calls $radio_ctl"
+
+# --- 7. The web UI's mDNS name ------------------------------------------------------
+[[ "$mdns_name" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "MICROPANEL_MDNS_NAME is not a host name: $mdns_name"
+[ -f "$avahi_conf" ] || die "avahi-daemon is not installed ($avahi_conf); it is in runtime-deps*.txt"
+sed -i -E \
+    -e '/^#?host-name=/d' -e '/^#?use-ipv6=/d' -e '/^#?publish-aaaa-on-ipv4=/d' \
+    -e "/^\\[server\\]/a host-name=$mdns_name\\nuse-ipv6=no" \
+    -e '/^\[publish\]/a publish-aaaa-on-ipv4=no' "$avahi_conf"
+for line in "host-name=$mdns_name" 'use-ipv6=no' 'publish-aaaa-on-ipv4=no'; do
+    [ "$(grep -cFx "$line" "$avahi_conf")" = 1 ] || die "$avahi_conf lacks '$line'"
+done
+say "mDNS name: $mdns_name.local (avahi host-name, IPv4 only)"

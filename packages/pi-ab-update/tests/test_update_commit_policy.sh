@@ -9,8 +9,17 @@ grep -Fq 'ConditionPathExists=/usr/local/sbin/ab-slot-selector' "$unit"
 # The health predicate is data plus one optional hook. Every configured unit
 # must be active, none may have restarted, and the hook must exit 0.
 grep -Fq 'for unit in $health_units; do' "$commit_helper"
-grep -Fq 'systemctl is-active --quiet "$unit" || return 1' "$commit_helper"
-grep -Fq 'systemctl show --value --property=NRestarts "$unit"' "$commit_helper"
+grep -Fq '"$systemctl" is-active --quiet "$unit" || return 1' "$commit_helper"
+grep -Fq '"$systemctl" show --value --property=NRestarts "$unit"' "$commit_helper"
+# The fixture seam defaults to the real systemctl.
+grep -Fqx 'systemctl=${AB_SYSTEMCTL:-systemctl}' "$commit_helper"
+# A board command may name this boot's units (AB_HEALTH_UNITS_CMD); it is
+# resolved once, before the restart baseline, and AB_HEALTH_UNITS stays the
+# fallback (behaviour: test_update_commit_health_units.sh).
+awk '/^publish_status candidate-armed$/ { a = 1 } a && /^health_units=\$\(resolve_health_units\)$/ { r = 1 } r && /^restarts=\$\(restart_counts\)/ { ok = 1 } END { exit !ok }' "$commit_helper" || {
+    echo 'the health units are not resolved once, before the restart baseline' >&2; exit 1; }
+grep -Fq 'root_controlled "$health_units_cmd" ||' "$commit_helper"
+grep -Fq 'timeout -k 1 "$health_units_cmd_timeout" "$health_units_cmd"' "$commit_helper"
 grep -Fq '"$health_hook" >/dev/null 2>&1 || return 1' "$commit_helper"
 grep -Fq '[ -x "$health_hook" ] || return 1' "$commit_helper"
 grep -Fq '[ "${pair#*=}" = 0 ] || give_up "health unit ${pair%%=*} has already restarted (${pair#*=})"' "$commit_helper"

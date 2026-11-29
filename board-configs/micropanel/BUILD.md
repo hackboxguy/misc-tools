@@ -221,9 +221,11 @@ sudo ab-factory-reset             # wipes /data, reseeds, reboots (asks at a ter
 ```
 
 After an install the device reboots once into the other slot (`tryboot`).
-`ab-update-commit` commits it when every health unit (`AB_HEALTH_UNITS` in
-`/usr/lib/pi-ab-update/ab-update.conf`, today `qt-demo-launcher.service`) stays
-active with no restarts for 30 s. Otherwise the next reboot or power-cycle
+`ab-update-commit` commits it when every health unit stays active with no
+restarts for 30 s: `qt-demo-launcher.service` when the Pi is the video source,
+`display-hub`, `display-hub-web` and `fpd-hid-bridge` (and the USB gadget bound)
+when the external PC is (`ab-update --health-units` prints the current list; see
+PERSISTENCE.md, "Update health"). Otherwise the next reboot or power-cycle
 returns to the committed slot and the state reads `fallback`.
 
 The display type (`/boot/firmware/micropanel-display.txt`) is device-owned

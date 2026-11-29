@@ -370,3 +370,15 @@ for tool in xz curl openssl lsblk e2label e2fsck mkfs.vfat; do
     command -v "$tool" >/dev/null 2>&1 || die "runtime tool missing: $tool"
 done
 say "runtime tools present: xz curl openssl lsblk e2label e2fsck mkfs.vfat"
+
+# --- 8. The update's health rule, per video source ---------------------------------
+# ab-update.conf points AB_HEALTH_UNITS_CMD and AB_HEALTH_HOOK here: in external
+# mode a candidate is held to the bridge set (and a bound gadget) instead of the
+# launcher, which that mode stops by design. Root-owned and not writable by
+# anyone else, or the engine will not run them and falls back to the launcher.
+install -Dm0755 -o root -g root "$support/micropanel-health-units" /usr/local/sbin/micropanel-health-units
+install -Dm0755 -o root -g root "$support/micropanel-health-hook" /usr/local/sbin/micropanel-health-hook
+for unit in $(/usr/local/sbin/micropanel-health-units --all); do
+    unit_enabled "$unit" || die "update health unit $unit is not enabled (every update would fall back in its mode)"
+done
+say "update health: $(/usr/local/sbin/micropanel-health-units --all) enabled; per-mode list from micropanel-health-units"

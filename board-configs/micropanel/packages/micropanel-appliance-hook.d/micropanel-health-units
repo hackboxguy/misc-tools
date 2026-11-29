@@ -1,0 +1,42 @@
+#!/bin/sh
+# micropanel: the units an update candidate must keep healthy this boot
+# (pi-ab-update AB_HEALTH_UNITS_CMD). Installed root-owned 0755 in
+# /usr/local/sbin; the commit service runs it once per candidate boot, and the
+# web UI's update page asks the same question through `ab-update --health-units`
+# (as the unprivileged web user: this reads one world-readable file, nothing else).
+#
+# What is healthy depends on the video source, the file fpd-bridge-mode.sh
+# keeps (br-wrapper package/fpd-hid-bridge), read with its exact rule:
+# whitespace removed, "external" is external, anything else - missing, empty,
+# unreadable, garbled - is pi. The video source persists on /data, so a
+# candidate boots in the mode the install was started in.
+#   pi        qt-demo-launcher.service (the display-diagnostics UI on the panel),
+#             as before this command existed - it is also ab-update.conf's
+#             AB_HEALTH_UNITS, the engine's fallback
+#   external  the launcher is stopped by design in this mode (the PC drives the
+#             panel); what must work is the display bus broker, the web UI and
+#             the USB touch/control bridge. That the gadget is bound to the UDC
+#             is micropanel-health-hook's part (AB_HEALTH_HOOK).
+#
+#   micropanel-health-units          this boot's list
+#   micropanel-health-units --all    every unit either mode can name (image assertions)
+set -u
+
+PI_UNITS=qt-demo-launcher.service
+EXTERNAL_UNITS="display-hub.service display-hub-web.service fpd-hid-bridge.service"
+STATE=${FPD_VIDEO_SOURCE_FILE:-/var/lib/micropanel/video-source}
+
+mode() {
+	m=$(cat "$STATE" 2>/dev/null | tr -d '[:space:]')
+	case "$m" in
+	external) echo external ;;
+	*) echo pi ;;
+	esac
+}
+
+case "${1:-}" in
+'') if [ "$(mode)" = external ]; then echo "$EXTERNAL_UNITS"; else echo "$PI_UNITS"; fi ;;
+--all) echo "$PI_UNITS $EXTERNAL_UNITS" ;;
+--mode) mode ;;
+*) echo "usage: $0 [--all|--mode]" >&2; exit 2 ;;
+esac

@@ -21,6 +21,8 @@
 #   --inactive-version --inactive-partition
 #   --state --update-state --check-state --progress
 #   --refused-reason   why the commit service refused the candidate that fell back
+#   --health-units     the units a candidate installed now would be held to
+#                      (the commit service's own answer, AB_HEALTH_UNITS_CMD)
 #
 # Options:
 #   --source-config=FILE   bench override for the release source (URLs are
@@ -54,6 +56,7 @@ runtime_dir=$(ab_setting "${AB_RUNTIME_DIR:-}" AB_RUNTIME_DIR /run/ab-update)
 lower_root_mount=$(ab_setting "${AB_LOWER_ROOT_MOUNT:-}" AB_LOWER_ROOT_MOUNT /media/root-ro)
 root_parent_pattern=$(ab_setting "${AB_ROOT_PARENT_PATTERN:-}" AB_ROOT_PARENT_PATTERN '^mmcblk[0-9]+$')
 health_units=$(ab_setting "${AB_HEALTH_UNITS:-}" AB_HEALTH_UNITS '')
+commit_script=${AB_COMMIT_SCRIPT:-/usr/local/sbin/ab-update-commit}
 
 selector=${AB_SLOT_SELECTOR:-/usr/local/sbin/ab-slot-selector}
 updater=${AB_UPDATE_SCRIPT:-/usr/local/sbin/ab-system-update}
@@ -68,6 +71,19 @@ update_state_file=$state_dir/update-state
 # and that is not a smaller answer, it is a wrong one.
 public_status_file=${AB_PUBLIC_STATUS_FILE:-$runtime_dir/status}
 lock_file=${AB_LOCK_FILE:-$runtime_dir/private/update.lock}
+
+# The health units a candidate would be held to now: asked of the commit
+# service itself (it may depend on how the device is used this boot), never
+# worked out here. The commit script ships with this tool; if it cannot answer,
+# AB_HEALTH_UNITS is the answer, as it is the commit service's own fallback.
+current_health_units() {
+    local units
+    if [ -x "$commit_script" ] && units=$("$commit_script" --print-health-units 2>/dev/null) && [ -n "$units" ]; then
+        printf '%s\n' "$units"
+    else
+        printf '%s\n' "$health_units"
+    fi
+}
 
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 update_state_value() { # $1=key; the durable record first, then the public summary
@@ -184,9 +200,10 @@ show_status() {
 
     # The single most surprising operational fact, stated where it is needed:
     # an update applied while these are down installs, boots once, and falls back.
-    if [ -n "$health_units" ]; then
+    local units; units=$(current_health_units)
+    if [ -n "$units" ]; then
         printf '\nCommit requires these to stay healthy for the settle window\n'
-        for u in $health_units; do
+        for u in $units; do
             printf "  %-36s %s\n" "$u" "$(systemctl is-active "$u" 2>/dev/null || echo unknown)"
         done
     fi
@@ -198,9 +215,10 @@ warn_if_commit_would_fail() {
     # discover that the candidate cannot commit. This warns and continues -
     # never blocks - because installing into a half-broken device is exactly
     # what someone recovering one needs to do.
-    [ -n "$health_units" ] || return 0
+    local units; units=$(current_health_units)
+    [ -n "$units" ] || return 0
     local down=''
-    for u in $health_units; do
+    for u in $units; do
         [ "$(systemctl is-active "$u" 2>/dev/null || true)" = active ] || down="$down $u"
     done
     [ -n "$down" ] || return 0
@@ -257,6 +275,7 @@ case "${1:-status}" in
     --inactive-version)  need_root --inactive-version; inactive_version ;;
     --state|--update-state) update_state_value state || die 'no update state recorded' ;;
     --check-state)       published_value "$check_file" state || die 'no check has run' ;;
+    --health-units)      current_health_units ;;
     --refused-reason)    published_value "$public_status_file" refused_reason || die 'no refused candidate recorded' ;;
     --progress)          [ -f "$progress_file" ] && cat "$progress_file" || die 'no update has run' ;;
 

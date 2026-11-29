@@ -187,9 +187,29 @@ display file (it is not on `/data`).
 
 ## Update health (ab-update.conf)
 
-A candidate slot commits only when every `AB_HEALTH_UNITS` unit stays active
-with no restarts for the settle window. Today that is `qt-demo-launcher.service`
-alone.
+A candidate slot commits only when every health unit stays active with no
+restarts for the settle window. Which units those are depends on the video
+source (`/var/lib/micropanel/video-source`, kept by br-wrapper's
+`fpd-bridge-mode.sh`; it is on `/data`, so a candidate boots in the mode the
+install started in), so an update goes through in either mode (owner,
+2026-11-29):
+
+| Video source | Health units | Also required (`AB_HEALTH_HOOK`) |
+| --- | --- | --- |
+| pi (also: file missing, empty, garbled) | `qt-demo-launcher.service` - as before | nothing |
+| external | `display-hub.service`, `display-hub-web.service`, `fpd-hid-bridge.service` (the launcher is stopped by design there) | the USB gadget bound to the UDC (`/sys/kernel/config/usb_gadget/fpdhid/UDC` not empty) |
+
+`AB_HEALTH_UNITS_CMD=/usr/local/sbin/micropanel-health-units` prints the list,
+reading the file with `fpd-bridge-mode.sh get`'s exact rule (whitespace removed,
+only `external` is external; `tests/test_health_units.sh` runs both over the
+same fixtures). `AB_HEALTH_HOOK=/usr/local/sbin/micropanel-health-hook` is the
+UDC check. Both are installed root-owned 0755 by the appliance hook; the engine
+runs the command once per candidate boot with a 5 s timeout and, if it cannot
+trust or use it, holds the candidate to `AB_HEALTH_UNITS` (the launcher) and
+logs why. `ab-update --health-units` prints the list a candidate would be held
+to now; the web UI's update page asks it, as the web user. The launcher's own
+image preflight (system-manager-app) reads `AB_HEALTH_UNITS` directly and
+exists only in pi mode, where that is the rule.
 
 **`micropanel.service` inactive is the expected state on a head-unit board.**
 A board with no SSD1306 on i2c-3 (and no USB dongle) runs on the 983HH adapter
@@ -239,8 +259,7 @@ Enabled for every layout by the Cluster Demo V2 hooks
 and `car-can-emulator.service` - always-on services that touch only the vcan
 interfaces (until an override on `/data/cluster` points the proxy at a real
 CAN port). They read `/data/cluster`, so they are in `AB_RESET_BEFORE`; they
-are not update-health units (`AB_HEALTH_UNITS` stays the
-launcher alone). `qt-cluster-demo.service` is **not** enabled and
+are not update-health units (see "Update health"). `qt-cluster-demo.service` is **not** enabled and
 `cluster-video.service` is not linked (`CLUSTER_SERVICE=0`): the launcher's
 Cluster Demo V2 page starts the cluster and gets the display back when it exits.
 

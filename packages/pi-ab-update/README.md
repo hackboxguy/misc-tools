@@ -41,6 +41,8 @@ AB_VARIANT_KEY=PANEL_VARIANT                    # which manifest key binds the v
 AB_STATE_DIR=/data/…-system                     # durable update state
 AB_RUNTIME_DIR=/run/…                           # progress/status telemetry
 AB_HEALTH_UNITS=a.service b.service             # all active, none restarted
+AB_HEALTH_UNITS_CMD=/usr/local/sbin/…           # optional: prints this boot's units (below)
+AB_HEALTH_UNITS_CMD_TIMEOUT=5                   # seconds; a hang falls back
 AB_HEALTH_HOOK=/usr/lib/…/update-health         # optional extra predicate, exit 0
 AB_SETTLE_SECONDS=30
 AB_COMMIT_WAIT_SECONDS=120                      # readiness wait before the settle window
@@ -59,6 +61,21 @@ AB_RESET_BEFORE=a.service b.service             # units the wipe must precede
 AB_RESET_SEED=/src/dir:relative/dest            # optional, space-separated pairs
 AB_REBOOT_DELAY_SECONDS=2                       # 0 reboots synchronously
 ```
+
+**Health units that depend on the boot.** When what "healthy" means depends on
+how the device is used (a local UI in one mode, a USB bridge in another), the
+board names a command in `AB_HEALTH_UNITS_CMD` that prints this boot's list of
+units. The commit service runs it once per candidate boot, before the restart
+baseline, and holds the candidate to that list for the whole window (active,
+no restarts). `AB_HEALTH_UNITS` stays mandatory: it is the list whenever the
+command is not used - not an absolute path, the file or a directory above it
+writable by anyone but root, a symlink, not executable, no answer within
+`AB_HEALTH_UNITS_CMD_TIMEOUT` s, a non-zero exit, no units, or anything that is
+not 1-16 unit names - and the reason is logged. `ab-update --health-units`
+(and `ab-update-commit --print-health-units`, which changes nothing) print the
+list a candidate installed now would be held to; a UI asks that instead of
+working it out itself. The finalizer's `Wants=` drop-in covers
+`AB_HEALTH_UNITS` only: a board makes sure the command's units are enabled.
 
 `AB_RUNTIME_DIR` is also read by whatever shows progress to a user, so a board
 with a UI must keep the two in agreement.

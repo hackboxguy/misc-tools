@@ -216,6 +216,17 @@ for unit in $health_units; do
     require test -L "$root_mount/etc/systemd/system/multi-user.target.wants/$unit"
     require grep -Fq "$unit" "$root_mount/etc/systemd/system/ab-update-commit.service.d/10-health-units.conf"
 done
+# The per-video-source rule (AB_HEALTH_UNITS_CMD, AB_HEALTH_HOOK): both commands
+# root-owned 0755 so the engine trusts them (it falls back to the launcher
+# otherwise), and every unit either mode can name is enabled.
+for tool in micropanel-health-units micropanel-health-hook; do
+    require test "$(stat -c '%u:%g:%a' "$root_mount/usr/local/sbin/$tool")" = '0:0:755'
+done
+require grep -Fqx 'AB_HEALTH_UNITS_CMD=/usr/local/sbin/micropanel-health-units' "$root_mount$engine_lib_dir/ab-update.conf"
+require grep -Fqx 'AB_HEALTH_HOOK=/usr/local/sbin/micropanel-health-hook' "$root_mount$engine_lib_dir/ab-update.conf"
+for unit in $(sh "$root_mount/usr/local/sbin/micropanel-health-units" --all); do
+    require test -L "$root_mount/etc/systemd/system/multi-user.target.wants/$unit"
+done
 # Pulled in, never ordered after (After= made a cycle; systemd deleted the job).
 if grep -Eq '^After=' "$root_mount/etc/systemd/system/ab-update-commit.service.d/10-health-units.conf"; then
     echo "ERROR: board assertion failed: the commit service is ordered after its health units" >&2

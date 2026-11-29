@@ -9,6 +9,20 @@
 # configured) must exit 0. A touchscreen product points that hook at its
 # first-frame marker; a headless one points it at whatever proves its service
 # is really working, or omits it.
+#
+# A board whose healthy unit set depends on how the device is used this boot
+# (say, a local UI in one mode and a USB bridge in another) names a command in
+# AB_HEALTH_UNITS_CMD that prints this boot's list. AB_HEALTH_UNITS stays the
+# fallback, used whenever that command cannot be trusted or answered badly:
+# not an absolute path, writable by anyone but root (the file or a directory
+# above it), not executable, no answer within AB_HEALTH_UNITS_CMD_TIMEOUT
+# seconds, a non-zero exit, nothing printed, or anything that is not a list of
+# at most 16 unit names. The fallback is logged with its reason.
+#
+#   ab-update-commit --print-health-units
+# prints the list this boot's candidate would be held to and changes nothing;
+# unprivileged readers (`ab-update --health-units`, a web UI) use it, so the
+# answer has one implementation.
 set -euo pipefail
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -40,6 +54,13 @@ state_file=${AB_STATE_FILE:-$state_dir/update-state}
 status_dir=$(ab_setting "${AB_RUNTIME_DIR:-}" AB_RUNTIME_DIR /run/ab-update)
 status_file=${AB_STATUS_FILE:-$status_dir/status}
 health_units=$(ab_setting "${AB_HEALTH_UNITS:-}" AB_HEALTH_UNITS '')
+health_units_cmd=$(ab_setting "${AB_HEALTH_UNITS_CMD:-}" AB_HEALTH_UNITS_CMD '')
+health_units_cmd_timeout=$(ab_setting "${AB_HEALTH_UNITS_CMD_TIMEOUT:-}" AB_HEALTH_UNITS_CMD_TIMEOUT 5)
+# Who may own the command and the directories above it. Root on a device;
+# fixtures run unprivileged and name their own uid.
+trusted_uid=${AB_TRUSTED_UID:-0}
+# Fixture seam, like AB_REBOOT_COMMAND: the unit queries go through this.
+systemctl=${AB_SYSTEMCTL:-systemctl}
 health_hook=$(ab_setting "${AB_HEALTH_HOOK:-}" AB_HEALTH_HOOK '')
 data_mount=$(ab_setting "${AB_DATA_MOUNT:-}" AB_DATA_MOUNT /data)
 tryboot_marker=${AB_TRYBOOT_MARKER:-/proc/device-tree/chosen/bootloader/tryboot}
@@ -58,6 +79,62 @@ reboot_command=${AB_REBOOT_COMMAND:-/usr/sbin/reboot}
 refusal_file=${AB_REFUSAL_FILE:-$state_dir/update-refusal}
 
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
+
+# True when only root (or $trusted_uid) can have put $1 there or change it: an
+# absolute path to a regular file (not a link) that is owned by them and not
+# group/other writable, below directories that are each owned by them and not
+# group/other writable - or sticky, as /tmp is, which stops others replacing an
+# entry they do not own.
+root_controlled() { # $1=path
+    local path=$1 dir owner mode
+    [[ $path == /* ]] || return 1
+    [ -f "$path" ] && [ ! -L "$path" ] || return 1
+    read -r owner mode < <(stat -c '%u %a' "$path") || return 1
+    [ "$owner" = "$trusted_uid" ] || [ "$owner" = 0 ] || return 1
+    (( (8#$mode & 8#022) == 0 )) || return 1
+    dir=${path%/*}
+    while :; do
+        [ -n "$dir" ] || dir=/
+        [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
+        read -r owner mode < <(stat -c '%u %a' "$dir") || return 1
+        [ "$owner" = "$trusted_uid" ] || [ "$owner" = 0 ] || return 1
+        (( (8#$mode & 8#022) == 0 || (8#$mode & 8#1000) != 0 )) || return 1
+        [ "$dir" != / ] || break
+        dir=${dir%/*}
+    done
+}
+
+# This boot's health units on stdout. AB_HEALTH_UNITS unless AB_HEALTH_UNITS_CMD
+# is set and answers well; every reason for not using its answer goes to stderr.
+resolve_health_units() {
+    local answer rc unit count=0
+    if [ -z "$health_units_cmd" ]; then
+        printf '%s\n' "$health_units"
+        return
+    fi
+    fallback() {
+        printf '[WARN] AB_HEALTH_UNITS_CMD %s: %s; using AB_HEALTH_UNITS (%s)\n' \
+            "$health_units_cmd" "$1" "$health_units" >&2
+        printf '%s\n' "$health_units"
+    }
+    [[ $health_units_cmd_timeout =~ ^[1-9][0-9]?$ ]] || { fallback "timeout '$health_units_cmd_timeout' is not 1-99 s"; return; }
+    root_controlled "$health_units_cmd" || { fallback 'not an absolute path to a file only root can change'; return; }
+    [ -x "$health_units_cmd" ] || { fallback 'not executable'; return; }
+    rc=0
+    answer=$(timeout -k 1 "$health_units_cmd_timeout" "$health_units_cmd" </dev/null 2>/dev/null | head -c 1024) || rc=$?
+    [ "$rc" != 124 ] && [ "$rc" != 137 ] || { fallback "no answer within $health_units_cmd_timeout s"; return; }
+    [ "$rc" = 0 ] || { fallback "exit status $rc"; return; }
+    local -a words=()
+    read -r -d '' -a words < <(printf '%s\0' "$answer") || true   # split on blanks/newlines, no globbing
+    for unit in "${words[@]}"; do
+        [[ $unit =~ ^[A-Za-z0-9][A-Za-z0-9@._:-]{0,99}\.(service|socket|target|mount|path|timer)$ ]] || {
+            fallback "'$(printf '%s' "$unit" | tr -c '[:print:]' '?' | cut -c1-40)' is not a unit name"; return; }
+        count=$((count + 1))
+    done
+    [ "$count" -ge 1 ] || { fallback 'it printed no unit'; return; }
+    [ "$count" -le 16 ] || { fallback "it printed $count units (at most 16)"; return; }
+    printf '%s\n' "${words[*]}"
+}
 
 # Elapsed time must never come from the wall clock here. An appliance with no
 # RTC boots in the past and jumps forward when NTP syncs - and a factory reset
@@ -100,7 +177,7 @@ data_is_writable() {
 restart_counts() {
     local unit count output=""
     for unit in $health_units; do
-        count=$(systemctl show --value --property=NRestarts "$unit" 2>/dev/null) || return 1
+        count=$("$systemctl" show --value --property=NRestarts "$unit" 2>/dev/null) || return 1
         [[ $count =~ ^[0-9]+$ ]] || return 1
         output="$output$unit=$count "
     done
@@ -112,7 +189,7 @@ restart_counts() {
 health_failure() { # $1=restart counts at the start of the window
     local expected_restarts=${1:-} unit now
     for unit in $health_units; do
-        systemctl is-active --quiet "$unit" || { printf 'health unit %s is not active\n' "$unit"; return; }
+        "$systemctl" is-active --quiet "$unit" || { printf 'health unit %s is not active\n' "$unit"; return; }
     done
     data_is_writable || { printf '%s is not mounted read-write\n' "$data_mount"; return; }
     if [ -n "$health_hook" ]; then
@@ -176,7 +253,7 @@ give_up() {
 candidate_is_healthy() {
     local expected_restarts=${1:-} unit
     for unit in $health_units; do
-        systemctl is-active --quiet "$unit" || return 1
+        "$systemctl" is-active --quiet "$unit" || return 1
     done
     data_is_writable || return 1
     if [ -n "$health_hook" ]; then
@@ -226,6 +303,11 @@ publish_status() { # $1=committed|candidate-armed|fallback
 }
 
 [ -n "$health_units" ] || die 'AB_HEALTH_UNITS is empty; refusing to commit on a health check that asserts nothing'
+case "${1:-}" in
+    '') ;;
+    --print-health-units) resolve_health_units; exit 0 ;;
+    *) die "unknown argument: $1" ;;
+esac
 is_positive_integer "$settle_seconds" || die 'commit settle interval is invalid'
 is_positive_integer "$wait_seconds" || die 'commit readiness wait interval is invalid'
 case "$on_refusal" in reboot|stay) ;; *) die "AB_ON_REFUSAL must be reboot or stay, not '$on_refusal'" ;; esac
@@ -258,6 +340,11 @@ current_slot=$("$selector" current-slot) || give_up 'the slot selector cannot na
 [ "$current_slot" = "${update_state[candidate_slot]}" ] || \
     give_up "this tryboot is running slot $current_slot, not the candidate"
 publish_status candidate-armed
+
+# This boot's list, decided once, before the restart baseline: the window then
+# holds the candidate to one set of units throughout.
+health_units=$(resolve_health_units)
+printf '[INFO] health units for this candidate: %s\n' "$health_units"
 
 # Refuse any restart of a health unit from this candidate boot, including one
 # that happens before the hook makes the normal readiness predicate true.

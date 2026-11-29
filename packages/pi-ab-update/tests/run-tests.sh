@@ -34,6 +34,7 @@ fi
 run 'handler policy'         sh "$engine/tests/test_system_update_handler_policy.sh" "$engine/ab-system-update"
 run 'bundle reader'          bash "$engine/tests/test_update_bundle_reader.sh" "$engine/ab-system-update"
 run 'commit policy'          sh "$engine/tests/test_update_commit_policy.sh" "$engine/ab-update-commit" "$engine/ab-update-commit.service"
+run 'commit health units'    bash "$engine/tests/test_update_commit_health_units.sh" "$engine/ab-update-commit" "$engine/ab-update"
 run 'commit public status'   sh "$engine/tests/test_update_commit_public_status.sh" "$engine/ab-update-commit"
 run 'update check'           bash "$engine/tests/test_ota_check.sh" "$engine/ab-update-check"
 run 'update cli'             bash "$engine/tests/test_update_cli.sh" "$engine/ab-update"

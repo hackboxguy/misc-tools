@@ -324,6 +324,10 @@ say "config.txt: split for display type $display_type; micropanel-display.txt is
 # derive unit, which also loads the drivers; no static list loads them first.
 install -Dm0644 "$support/micropanel-display-derive.service" /etc/systemd/system/micropanel-display-derive.service
 systemctl enable micropanel-display-derive.service
+# The DIP-switch service waits for /boot/firmware and /data (nofail mounts are
+# not ordered before local-fs.target); see the drop-in.
+install -Dm0644 "$support/dip-switch-resolution-mounts.conf" \
+    /etc/systemd/system/dip-switch-resolution.service.d/50-micropanel-mounts.conf
 rm -f /etc/modules-load.d/custom-drivers.conf
 # ...and nothing autoloads them by alias before it has run: a serializer loaded
 # early with the default options would have to be reloaded, and after a reload

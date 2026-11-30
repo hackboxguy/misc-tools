@@ -285,7 +285,7 @@ replace_data_fstab_single() { # $1=root mount; $2=data PARTUUID
          { print }' "$fstab" > "$temporary"
     {
         printf '\n# Persistent state (must not block boot if damaged).\n'
-        printf 'PARTUUID=%s /data ext4 defaults,nofail,x-systemd.device-timeout=5s 0 2\n' \
+        printf 'PARTUUID=%s /data ext4 defaults,nofail,x-systemd.device-timeout=30s 0 2\n' \
             "$data_partuuid"
         printf '%s\n' '/data/NetworkManager/system-connections /etc/NetworkManager/system-connections none bind,nofail,x-systemd.requires=data.mount,x-systemd.after=ab-factory-reset.service,x-systemd.before=NetworkManager.service 0 0'
     } >> "$temporary"
@@ -299,10 +299,16 @@ replace_ab_fstab() { # $1=root mount
     awk '/^[[:space:]]*#/ { print; next }
          $2 == "/" || $2 == "/boot/firmware" || $2 == "/data" || $2 == "/etc/NetworkManager/system-connections" { next }
          { print }' "$fstab" > "$temporary"
+    # device-timeout: nofail keeps a damaged partition from stopping the boot, and the timeout
+    # bounds how long a unit that needs the mount waits for its device. 5 s was too short: on
+    # two boots of a Pi 4 (2026-11) udev was busy for ~5 s and the by-label devices appeared
+    # ~30 ms after the timeout, so /boot/firmware and /data were not mounted and the display
+    # type read as unknown. 30 s costs nothing on a good boot (nothing waits on these with
+    # nofail except the units ordered after them).
     printf '\n# A/B layout. Labels keep each slot independent of partition numbering.\n' >> "$temporary"
     printf '%s\n' \
-        'LABEL=MP_BOOT_A /boot/firmware vfat defaults,ro,nofail,x-systemd.device-timeout=5s 0 2' \
-        'LABEL=MICROPANEL_DATA /data ext4 defaults,nofail,x-systemd.device-timeout=5s 0 2' \
+        'LABEL=MP_BOOT_A /boot/firmware vfat defaults,ro,nofail,x-systemd.device-timeout=30s 0 2' \
+        'LABEL=MICROPANEL_DATA /data ext4 defaults,nofail,x-systemd.device-timeout=30s 0 2' \
         '/data/NetworkManager/system-connections /etc/NetworkManager/system-connections none bind,nofail,x-systemd.requires=data.mount,x-systemd.after=ab-factory-reset.service,x-systemd.before=NetworkManager.service 0 0' \
         >> "$temporary"
     mv "$temporary" "$fstab"

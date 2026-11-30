@@ -85,6 +85,12 @@ done
 # The derived module configuration is regenerated every boot; nothing loads the
 # drivers from a static list before it has run.
 require test -L "$root_mount/etc/systemd/system/multi-user.target.wants/micropanel-display-derive.service"
+# The boot and data mounts wait up to 30 s for their device (5 s lost the race
+# with a busy udev), and the DIP-switch service is ordered after both.
+require grep -Eq '^LABEL=MP_BOOT_A /boot/firmware vfat .*x-systemd\.device-timeout=30s' "$root_mount/etc/fstab"
+require grep -Eq '^LABEL=MICROPANEL_DATA /data ext4 .*x-systemd\.device-timeout=30s' "$root_mount/etc/fstab"
+require grep -Fqx 'After=boot-firmware.mount data.mount' \
+    "$root_mount/etc/systemd/system/dip-switch-resolution.service.d/50-micropanel-mounts.conf"
 # USB Media autostart (br-wrapper qt-demo-launcher) is enabled under
 # graphical.target: qt-demo-launcher.service is After=multi-user.target, so
 # under multi-user.target the unit is an ordering cycle and systemd drops it.

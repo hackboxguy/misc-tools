@@ -55,7 +55,15 @@ printf '%s\n' "$added" | grep -qx './system-settings [^ ]* [^ ]* 755' \
     && ok "added: system-settings/ (the account, 0755)" || fail "system-settings/ not added as expected: $added"
 printf '%s\n' "$added" | grep -qx './als-dimmer-calibrations root root 755' \
     && ok "added: als-dimmer-calibrations/ (root, 0755)" || fail "als-dimmer-calibrations/ not added as expected: $added"
-[ "$(printf '%s\n' "$added" | wc -l)" = 5 ] && ok "nothing else added" || fail "unexpected additions: $added"
+# Later rounds: the launcher's HDR Display Profile cards (1f3d707), the 3x QVue warp (3fc01f8),
+# and the calibration sweep's measured tables (display-hub-web calibration-plan.md C6)
+printf '%s\n' "$added" | grep -qx './display-profiles [^ ]* [^ ]* 755' \
+    && ok "added: display-profiles/ (the account, 0755)" || fail "display-profiles/ not added as expected: $added"
+printf '%s\n' "$added" | grep -qx './qvue-warp [^ ]* [^ ]* 755' \
+    && ok "added: qvue-warp/ (the account, 0755)" || fail "qvue-warp/ not added as expected: $added"
+printf '%s\n' "$added" | grep -qx './als-dimmer-calibrations/measured root root 755' \
+    && ok "added: als-dimmer-calibrations/measured/ (root, 0755)" || fail "als-dimmer-calibrations/measured/ not added as expected: $added"
+[ "$(printf '%s\n' "$added" | wc -l)" = 8 ] && ok "nothing else added" || fail "unexpected additions: $added"
 [ "$(stat -c %a "$data/test-reports")" = 750 ] && ok "a mode an app changed is kept (test-reports 0750)" \
     || fail "test-reports mode reset"
 

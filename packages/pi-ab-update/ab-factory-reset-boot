@@ -44,6 +44,12 @@ skeleton=${AB_DATA_SKELETON:-/usr/local/sbin/ab-data-skeleton}
 # them into /data, where the running system bind-mounts over them, so the
 # pristine copies survive only in the read-only lower root.
 reset_seed=$(ab_setting "${AB_RESET_SEED:-}" AB_RESET_SEED '')
+# Optional paths under the data mount, relative and space-separated, that a reset keeps: a
+# unit's own measurements, such as its measured brightness table, describe the hardware and are
+# not user state. Moved aside before the wipe, put back after the skeleton. The aside directory
+# survives an interrupted reset (the wipe skips it), so the next run still restores them.
+reset_keep=$(ab_setting "${AB_RESET_KEEP:-}" AB_RESET_KEEP '')
+keep_dir_name=.ab-reset-keep
 marker=${AB_RESET_MARKER:-$state_dir/factory-reset-requested}
 
 # This runs as a systemd unit, which already captures stdout into the journal.
@@ -73,12 +79,29 @@ findmnt -rn -T "$data_mount" -o OPTIONS | grep -Eq '(^|,)rw(,|$)' || \
 
 [ -x "$skeleton" ] || die "data skeleton tool is unavailable: $skeleton"
 
+keep_safe() { # $1=relative path; true when it is one this script may move
+    case "$1" in
+        ''|/*|..|../*|*/..|*/../*|"$keep_dir_name"|"$keep_dir_name"/*) return 1 ;;
+    esac
+    return 0
+}
+keep_dir="$data_mount/$keep_dir_name"
+for rel in $reset_keep; do
+    keep_safe "$rel" || { log_note "ignoring unsafe AB_RESET_KEEP entry: $rel"; continue; }
+    [ -e "$data_mount/$rel" ] || [ -L "$data_mount/$rel" ] || continue
+    # An interrupted reset already set this aside: that copy is the one to keep.
+    [ -e "$keep_dir/$rel" ] && continue
+    mkdir -p -- "$keep_dir/$(dirname -- "$rel")"
+    mv -- "$data_mount/$rel" "$keep_dir/$rel"
+    log_note "keeping $rel across the reset"
+done
+
 # Delete the contents, never the mount point itself. `lost+found` is the
-# filesystem's, not the product's.
+# filesystem's, not the product's; the keep directory holds what is put back below.
 shopt -s dotglob nullglob
 for entry in "$data_mount"/*; do
     case "$(basename "$entry")" in
-        .|..|lost+found) continue ;;
+        .|..|lost+found|"$keep_dir_name") continue ;;
     esac
     rm -rf -- "$entry"
 done
@@ -95,6 +118,19 @@ fi
 # rather than assuming a board's skeleton happens to create it. Where a board's
 # skeleton already does, this is a no-op.
 install -d -m0700 -o root -g root "$state_dir" || die 'unable to recreate the durable state directory'
+
+# Put the kept paths back, over whatever the skeleton made there.
+if [ -d "$keep_dir" ]; then
+    for rel in $reset_keep; do
+        keep_safe "$rel" || continue
+        [ -e "$keep_dir/$rel" ] || [ -L "$keep_dir/$rel" ] || continue
+        mkdir -p -- "$data_mount/$(dirname -- "$rel")"
+        rm -rf -- "${data_mount:?}/$rel"
+        mv -- "$keep_dir/$rel" "$data_mount/$rel"
+        log_note "restored $rel"
+    done
+    rm -rf -- "$keep_dir"
+fi
 
 # Re-seed whatever the image seeded but the skeleton cannot know about.
 for pair in $reset_seed; do

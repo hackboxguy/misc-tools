@@ -52,7 +52,12 @@ expect 'a trusted command: its list' "$EXT" '' "$good"
 multi=$(mkcmd multi "printf 'a.service\\n  b.target\\tc@x.service\\n'")
 expect 'blanks and newlines separate units' 'a.service b.target c@x.service' '' "$multi"
 expect 'relative path: fallback' "$FALLBACK" 'not an absolute path' 'bin/good'
-expect 'owned by another uid: fallback' "$FALLBACK" 'not an absolute path to a file only root can change' "$good" AB_TRUSTED_UID=4242424
+# A command owned by neither the trusted uid nor root. As a normal user that is this uid's own
+# file with another uid trusted; as root (run-tests.sh runs as root for its loopback suites) root's
+# files are always trusted, so the file itself goes to another uid.
+foreign=$(mkcmd foreign "echo '$EXT'")
+[ "$me" -ne 0 ] || chown 4242425 "$foreign"
+expect 'owned by another uid: fallback' "$FALLBACK" 'not an absolute path to a file only root can change' "$foreign" AB_TRUSTED_UID=4242424
 gw=$(mkcmd gw "echo '$EXT'"); chmod 0775 "$gw"
 expect 'group-writable command: fallback' "$FALLBACK" 'only root can change' "$gw"
 ow=$(mkcmd ow "echo '$EXT'"); chmod 0757 "$ow"

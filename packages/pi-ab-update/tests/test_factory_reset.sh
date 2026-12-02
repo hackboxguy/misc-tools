@@ -55,6 +55,7 @@ AB_STATE_DIR=$data/fixture-system
 AB_DATA_MOUNT=$data
 AB_RESET_BEFORE=fixture.service
 AB_RESET_SEED=$seed_source:NetworkManager/system-connections
+AB_RESET_KEEP=panel-cal/measured ../escape /abs
 CONF
 
 reboot_log="$work/reboot.log"
@@ -81,6 +82,9 @@ seed_user_state() {
     printf 'state=committed\ncandidate_slot=B\n' > "$data/fixture-system/update-state"
     printf 'deadbeef\n' > "$data/fixture-system/machine-id"
     printf '[connection]\nid=user-made\n' > "$data/NetworkManager/system-connections/user.nmconnection"
+    mkdir -p "$data/panel-cal/measured"
+    printf '# provenance=measured\n100,1494.7,OK\n' > "$data/panel-cal/measured/table.csv"
+    printf 'reference\n' > "$data/panel-cal/table.csv"
     sync
 }
 
@@ -257,6 +261,23 @@ EXPECTED
     && ok 're-seeded profile keeps its restrictive mode' || fail 're-seeded profile has the wrong mode'
 [ ! -f "$data/fixture-system/factory-reset-requested" ] && ok 'marker cleared last' || fail 'marker survived'
 [ -d "$data/lost+found" ] && ok 'filesystem lost+found preserved' || fail 'lost+found was deleted'
+# AB_RESET_KEEP: the kept path is back with its contents, its siblings are wiped, nothing is
+# left aside, and the unsafe entries were ignored.
+grep -q 1494.7 "$data/panel-cal/measured/table.csv" 2>/dev/null && ok 'kept path survives the reset' \
+    || fail 'kept path was lost'
+[ ! -f "$data/panel-cal/table.csv" ] && ok 'a kept path keeps only itself' || fail 'a sibling of a kept path survived'
+[ ! -e "$data/.ab-reset-keep" ] && ok 'nothing left aside' || fail '.ab-reset-keep left behind'
+
+# --- a reset interrupted after setting a kept path aside ------------------
+# Power cut between the move and the restore: the aside copy must survive the retried wipe.
+mkdir -p "$data/.ab-reset-keep/panel-cal/measured"
+printf 'kept-before-the-cut\n' > "$data/.ab-reset-keep/panel-cal/measured/table.csv"
+rm -rf "$data/panel-cal"
+printf 'requested\n' > "$data/fixture-system/factory-reset-requested"
+chmod 0600 "$data/fixture-system/factory-reset-requested"
+run_boot >/dev/null 2>&1
+grep -q kept-before-the-cut "$data/panel-cal/measured/table.csv" 2>/dev/null \
+    && ok 'interrupted reset restores what it set aside' || fail 'the aside copy was lost on retry'
 
 # --- a mount attached to what the wipe deletes ----------------------------
 # The real shape of this: the running system bind-mounts

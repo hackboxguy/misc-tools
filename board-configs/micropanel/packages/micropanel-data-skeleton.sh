@@ -127,6 +127,11 @@ new_dir -m0755 -o "$account_uid" -g "$account_gid" "$data_root/system-settings"
 # /home/pi/als-dimmer/etc/als-dimmer/calibrations; seeded below with the
 # image's reference tables.
 new_dir -m0755 -o root -g root "$data_root/als-dimmer-calibrations"
+# Measured tables (the calibration sweep's, calibrations/measured/<name>):
+# als-dimmer prefers one over the reference table of the same name. Never
+# seeded; a factory reset keeps it (AB_RESET_KEEP); deleting a file reverts to
+# the reference table.
+new_dir -m0755 -o root -g root "$data_root/als-dimmer-calibrations/measured"
 
 # The Network app's WiFi switch as the user left it (wifi-radio.state, written
 # by net-ctl.sh as root; micropanel-wifi-radio-restore.service applies it

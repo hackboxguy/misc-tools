@@ -59,6 +59,7 @@ AB_DATA_MOUNT=/data                             # wiped; refused unless its own 
 AB_APP_ACCOUNT=micropanel-touch                 # passed to the skeleton script
 AB_RESET_BEFORE=a.service b.service             # units the wipe must precede
 AB_RESET_SEED=/src/dir:relative/dest            # optional, space-separated pairs
+AB_RESET_KEEP=relative/path                     # optional, space-separated: kept across the wipe
 AB_REBOOT_DELAY_SECONDS=2                       # 0 reboots synchronously
 ```
 
@@ -133,7 +134,12 @@ wipe re-runs the *same* skeleton script the image build runs, so a reset device
 and a freshly flashed one cannot drift; `AB_RESET_SEED` restores what the
 skeleton cannot know about (files the image seeded into the durable partition
 whose pristine copies live in the read-only root). `lost+found` is the
-filesystem's, not the product's, and is left alone.
+filesystem's, not the product's, and is left alone. `AB_RESET_KEEP` names paths under the data mount
+(relative, no `..`) that describe the hardware rather than the user's choices,
+such as a unit's measured calibration: they are moved into
+`<data mount>/.ab-reset-keep/` before the wipe (which skips that directory) and
+put back after the skeleton, over whatever it made there. A reset interrupted
+in between finds them there on its retry.
 
 **Seeding durable state from the image.** `AB_RESET_SEED` restores flat,
 root-owned files only (NetworkManager keyfiles). Anything richer - a directory

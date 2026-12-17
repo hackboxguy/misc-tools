@@ -80,6 +80,14 @@ packages/display-hub-hook.sh|file://${REPOBINS}/display-hub|local|/home/pi/displ
 #gateway shows no update section when /usr/local/bin/ab-update is absent.
 ../../custom-pi-imager/packages/generic-package-hook.sh|file://${REPOBINS}/display-hub-web|local|/home/pi/display-hub-web||systemctl enable /home/pi/display-hub-web/lib/systemd/system/display-hub-web.service; sh /home/pi/display-hub-web/share/display-hub-web/system/install-system.sh /home/pi/display-hub-web|
 
+#rig-agent (rigd, pi-rig-agent): the bench agent - owns the debug tools attached to the Pi and lets
+#people and AI agents use them under a lease, audited. Its own user rigd (uid/gid 880), in /opt/rig-agent
+#(root-owned: /home/pi is 0700), installed by the repo's own share/install-image.sh from pinned, hashed
+#packages; unit enabled. Without a rig file (/var/lib/rigd/rig.yaml, on /data/rigd in A/B) it reports
+#"no rig configured" and opens nothing. Not an update health unit: an unplugged tool must not roll back.
+#Private repo: from board.conf SOURCES, as a local source.
+packages/rig-agent-hook.sh|file://${REPOBINS}/pi-rig-agent|local|/opt/rig-agent|
+
 #streamdeck-ctrl hook - screen name passed via HOOK_GIT_TAG field
 packages/streamdeck-ctrl-hook.sh|https://github.com/hackboxguy/streamdeck-ctrl.git|display-control|/home/pi/streamdeck-ctrl|socat
 

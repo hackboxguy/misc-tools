@@ -63,7 +63,10 @@ printf '%s\n' "$added" | grep -qx './qvue-warp [^ ]* [^ ]* 755' \
     && ok "added: qvue-warp/ (the account, 0755)" || fail "qvue-warp/ not added as expected: $added"
 printf '%s\n' "$added" | grep -qx './als-dimmer-calibrations/measured root root 755' \
     && ok "added: als-dimmer-calibrations/measured/ (root, 0755)" || fail "als-dimmer-calibrations/measured/ not added as expected: $added"
-[ "$(printf '%s\n' "$added" | wc -l)" = 8 ] && ok "nothing else added" || fail "unexpected additions: $added"
+# rigd, the bench agent (rig-agent-hook.sh): its fixed uid and gid, 0700
+printf '%s\n' "$added" | grep -qx './rigd [^ ]* [^ ]* 700' && [ "$(stat -c %u:%g "$data/rigd")" = 880:880 ] \
+    && ok "added: rigd/ (880:880, 0700)" || fail "rigd/ not added as expected: $added"
+[ "$(printf '%s\n' "$added" | wc -l)" = 9 ] && ok "nothing else added" || fail "unexpected additions: $added"
 [ "$(stat -c %a "$data/test-reports")" = 750 ] && ok "a mode an app changed is kept (test-reports 0750)" \
     || fail "test-reports mode reset"
 

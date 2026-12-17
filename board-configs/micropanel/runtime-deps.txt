@@ -104,3 +104,11 @@ libegl1
 libgles2
 libegl-mesa0
 libgl1-mesa-dri
+
+# rigd (rig-agent-hook.sh): its venv needs python3-venv; v4l-utils (v4l2-ctl) for the camera,
+# adb for a target's Android over USB (rigd starts no adb server), polkitd for its NetworkManager rule.
+# argyll (the colorimeter) is above.
+python3-venv
+v4l-utils
+adb
+polkitd

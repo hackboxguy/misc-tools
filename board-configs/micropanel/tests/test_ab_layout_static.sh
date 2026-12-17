@@ -621,4 +621,7 @@ done
 # --- the update's health rule per video source (AB_HEALTH_UNITS_CMD / AB_HEALTH_HOOK) ----
 bash "$board/tests/test_health_units.sh" >/dev/null 2>&1 || fail 'test_health_units.sh failed (run it alone for the details)'
 
+# --- rigd, the bench agent (rig-agent-hook.sh) ------------------------------------------------
+bash "$board/tests/test_rig_agent_static.sh" >/dev/null 2>&1 || fail 'test_rig_agent_static.sh failed (run it alone for the details)'
+
 echo "micropanel A/B static contract: ok"

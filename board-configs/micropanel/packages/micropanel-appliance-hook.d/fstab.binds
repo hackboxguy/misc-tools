@@ -14,3 +14,4 @@
 /data/display-profiles /home/pi/display-profiles none bind,nofail,x-systemd.requires=data.mount,x-systemd.after=ab-factory-reset.service,x-systemd.after=micropanel-data-skeleton.service,x-systemd.before=qt-demo-launcher.service 0 0
 /data/system-settings /home/pi/system-settings none bind,nofail,x-systemd.requires=data.mount,x-systemd.after=ab-factory-reset.service,x-systemd.after=micropanel-data-skeleton.service,x-systemd.before=als-dimmer.service 0 0
 /data/als-dimmer-calibrations /home/pi/als-dimmer/etc/als-dimmer/calibrations none bind,nofail,x-systemd.requires=data.mount,x-systemd.after=ab-factory-reset.service,x-systemd.after=micropanel-data-skeleton.service,x-systemd.before=als-dimmer.service 0 0
+/data/rigd /var/lib/rigd none bind,nofail,x-systemd.requires=data.mount,x-systemd.after=ab-factory-reset.service,x-systemd.after=micropanel-data-skeleton.service,x-systemd.before=rigd.service 0 0

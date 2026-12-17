@@ -144,6 +144,12 @@ new_dir -m0755 -o root -g root "$data_root/network"
 # it too (ExecStartPre) when missing. Empty: the image's defaults, no trim.
 new_dir -m0755 -o "$account_uid" -g "$account_gid" "$data_root/qvue-warp"
 
+# rigd (rig-agent-hook.sh): the bench agent's rig file, console history, notebook, paired
+# sockets and audit log. Bound to /var/lib/rigd. rigd's uid and gid are fixed (880) because this
+# outlives the image; a directory that exists is left as it is (rigd.service's StateDirectory=
+# makes rigd its owner at start). Empty: "no rig configured".
+new_dir -m0700 -o 880 -g 880 "$data_root/rigd"
+
 # NetworkManager's keyfile backend requires this restrictive mode.
 new_dir -m0700 -o root -g root "$data_root/NetworkManager/system-connections"
 

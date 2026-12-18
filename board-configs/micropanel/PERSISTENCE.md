@@ -199,7 +199,29 @@ install started in), so an update goes through in either mode (owner,
 | Video source | Health units | Also required (`AB_HEALTH_HOOK`) |
 | --- | --- | --- |
 | pi (also: file missing, empty, garbled) | `qt-demo-launcher.service` - as before | nothing |
+| pi, headless switch on | `display-hub.service`, `display-hub-web.service` (the launcher is skipped) | nothing |
 | external | `display-hub.service`, `display-hub-web.service`, `fpd-hid-bridge.service` (the launcher is stopped by design there) | the USB gadget bound to the UDC (`/sys/kernel/config/usb_gadget/fpdhid/UDC` not empty) |
+
+**The headless switch** is for a board that drives no panel, such as a bench
+or rig Pi with nothing on HDMI. There Qt finds no screen and the launcher
+aborts, systemd restarts it every 10 s, and no update could ever commit.
+`sudo micropanel-headless on` writes `/var/lib/micropanel/headless` (on
+`/data`: kept by updates, cleared by a factory reset) and stops the launcher;
+`off` removes it and starts the launcher again; `get` prints the state. With
+it on, the launcher's `ExecCondition=/usr/local/sbin/micropanel-headless
+is-attended` (drop-in `30-micropanel-headless.conf`) skips the unit - inactive,
+not failed, never restarted - and a candidate is held to the second row above.
+Only the exact word `on` counts, and only in pi mode. The switch is set by
+hand and never detected: a panel board whose HDMI link broke must still fail
+an update instead of committing an image that shows nothing.
+
+An image older than the switch ignores the file, so on such a board the
+running version still refuses or loses the launcher rule; the candidate judges
+itself with its own rule. To bring a board without a panel onto the first
+image that has the switch: write the file by hand (`echo on` into
+`/var/lib/micropanel/headless`, as root), then install from the command line
+(`ab-update install --file=`), because the old web page still asks the old
+rule and keeps its install button disabled.
 
 `AB_HEALTH_UNITS_CMD=/usr/local/sbin/micropanel-health-units` prints the list,
 reading the file with `fpd-bridge-mode.sh get`'s exact rule (whitespace removed,

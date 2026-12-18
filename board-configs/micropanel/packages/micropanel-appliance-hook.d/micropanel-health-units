@@ -18,13 +18,26 @@
 #             the USB touch/control bridge. That the gadget is bound to the UDC
 #             is micropanel-health-hook's part (AB_HEALTH_HOOK).
 #
+#   headless  pi mode on a board that drives no panel (a bench or rig Pi with
+#             nothing on HDMI): the launcher cannot run there - Qt finds no
+#             screen and aborts - so every update fell back. With the headless
+#             switch on (micropanel-headless, a file on /data next to the video
+#             source) the launcher is not started and what must work is what
+#             such a board is reached through: the display bus broker and the
+#             web UI. Set by hand only, never detected: a panel board whose
+#             HDMI link broke must still fail the launcher rule. External mode
+#             ignores the switch (there the PC drives a panel).
+#
 #   micropanel-health-units          this boot's list
+#   micropanel-health-units --headless   yes|no: is the headless rule in force
 #   micropanel-health-units --all    every unit either mode can name (image assertions)
 set -u
 
 PI_UNITS=qt-demo-launcher.service
 EXTERNAL_UNITS="display-hub.service display-hub-web.service fpd-hid-bridge.service"
+HEADLESS_UNITS="display-hub.service display-hub-web.service"
 STATE=${FPD_VIDEO_SOURCE_FILE:-/var/lib/micropanel/video-source}
+HEADLESS=${MICROPANEL_HEADLESS_FILE:-/var/lib/micropanel/headless}
 
 mode() {
 	m=$(cat "$STATE" 2>/dev/null | tr -d '[:space:]')
@@ -34,9 +47,20 @@ mode() {
 	esac
 }
 
+# micropanel-headless's exact rule: whitespace removed, "on" is on, anything
+# else - missing, empty, unreadable, garbled - is off. Only in pi mode.
+headless() {
+	[ "$(mode)" = pi ] || return 1
+	h=$(cat "$HEADLESS" 2>/dev/null | tr -d '[:space:]')
+	[ "$h" = on ]
+}
+
 case "${1:-}" in
-'') if [ "$(mode)" = external ]; then echo "$EXTERNAL_UNITS"; else echo "$PI_UNITS"; fi ;;
+'') if [ "$(mode)" = external ]; then echo "$EXTERNAL_UNITS"
+	elif headless; then echo "$HEADLESS_UNITS"
+	else echo "$PI_UNITS"; fi ;;
+--headless) if headless; then echo yes; else echo no; fi ;;
 --all) echo "$PI_UNITS $EXTERNAL_UNITS" ;;
 --mode) mode ;;
-*) echo "usage: $0 [--all|--mode]" >&2; exit 2 ;;
+*) echo "usage: $0 [--all|--mode|--headless]" >&2; exit 2 ;;
 esac

@@ -6,7 +6,8 @@
 # "external") the PC needs the USB gadget bound to the Pi's UDC: that is how
 # touch and control reach it. fpd-hid-bridge running is not enough - it rides
 # out an unbound or reset link in place. In pi mode this asserts nothing extra:
-# the launcher alone is the rule there, as before.
+# the launcher alone is the rule there, as before; nor with the headless switch
+# on (pi mode without a panel), where the units alone are the rule.
 set -u
 
 STATE=${FPD_VIDEO_SOURCE_FILE:-/var/lib/micropanel/video-source}

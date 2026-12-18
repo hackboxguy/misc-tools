@@ -233,6 +233,12 @@ require grep -Fqx 'AB_HEALTH_HOOK=/usr/local/sbin/micropanel-health-hook' "$root
 for unit in $(sh "$root_mount/usr/local/sbin/micropanel-health-units" --all); do
     require test -L "$root_mount/etc/systemd/system/multi-user.target.wants/$unit"
 done
+# The headless switch: the tool the launcher's ExecCondition asks, and off in
+# a fresh image (the switch lives on /data, never in the root filesystem).
+require test "$(stat -c '%u:%g:%a' "$root_mount/usr/local/sbin/micropanel-headless")" = '0:0:755'
+require grep -Fqx 'ExecCondition=/usr/local/sbin/micropanel-headless is-attended' \
+    "$root_mount/etc/systemd/system/qt-demo-launcher.service.d/30-micropanel-headless.conf"
+require test ! -e "$root_mount/var/lib/micropanel/headless"
 # Pulled in, never ordered after (After= made a cycle; systemd deleted the job).
 if grep -Eq '^After=' "$root_mount/etc/systemd/system/ab-update-commit.service.d/10-health-units.conf"; then
     echo "ERROR: board assertion failed: the commit service is ordered after its health units" >&2

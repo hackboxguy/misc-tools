@@ -386,3 +386,9 @@ for unit in $(/usr/local/sbin/micropanel-health-units --all); do
     unit_enabled "$unit" || die "update health unit $unit is not enabled (every update would fall back in its mode)"
 done
 say "update health: $(/usr/local/sbin/micropanel-health-units --all) enabled; per-mode list from micropanel-health-units"
+# The headless switch (a board that drives no panel): the launcher is skipped
+# and a candidate is held to the broker and the web UI. Off unless set by hand.
+install -Dm0755 -o root -g root "$support/micropanel-headless" /usr/local/sbin/micropanel-headless
+install -Dm0644 -o root -g root "$support/qt-demo-launcher-headless.conf" \
+    /etc/systemd/system/qt-demo-launcher.service.d/30-micropanel-headless.conf
+say "headless switch: micropanel-headless installed, off by default"

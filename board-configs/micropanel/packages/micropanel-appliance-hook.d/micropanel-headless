@@ -1,0 +1,64 @@
+#!/bin/sh
+# micropanel: the headless switch - "this board drives no panel".
+# Installed root-owned 0755 in /usr/local/sbin.
+#
+# A bench or rig Pi with nothing on HDMI cannot run qt-demo-launcher (Qt finds
+# no screen and aborts; systemd restarted it every 10 s for as long as the
+# board ran), and because the launcher is pi mode's update health unit, every
+# update fell back. With the switch on:
+#   - the launcher is not started (its ExecCondition asks `is-attended`), so
+#     it is inactive and skipped, not failed, never restarted;
+#   - an update candidate is held to the display bus broker and the web UI
+#     instead (micropanel-health-units).
+# The switch is one file on /data (kept by updates, cleared by a factory
+# reset): whitespace removed, "on" is on, anything else - missing, empty,
+# unreadable, garbled - is off. It is set by hand and never detected: a panel
+# board whose HDMI link broke must still fail an update. It means something
+# only in pi mode; with an external video source the PC drives a panel and
+# that mode's own rule holds.
+#
+#   micropanel-headless [get]         on|off
+#   micropanel-headless on|off        set it (root) and stop or start the launcher
+#   micropanel-headless is-attended   exit 0 when off, 1 when on (the launcher's ExecCondition)
+set -u
+
+FILE=${MICROPANEL_HEADLESS_FILE:-/var/lib/micropanel/headless}
+LAUNCHER=qt-demo-launcher.service
+
+get() {
+	h=$(cat "$FILE" 2>/dev/null | tr -d '[:space:]')
+	case "$h" in
+	on) echo on ;;
+	*) echo off ;;
+	esac
+}
+
+set_switch() {
+	mkdir -p "$(dirname "$FILE")" || exit 1
+	tmp="$FILE.tmp.$$"
+	if [ "$1" = on ]; then
+		echo on >"$tmp" || { rm -f "$tmp"; echo "micropanel-headless: cannot write $FILE" >&2; exit 1; }
+		sync "$tmp" 2>/dev/null
+		mv -f "$tmp" "$FILE" || { rm -f "$tmp"; exit 1; }
+	else
+		rm -f "$FILE" || { echo "micropanel-headless: cannot remove $FILE" >&2; exit 1; }
+	fi
+	sync "$(dirname "$FILE")" 2>/dev/null
+	[ "${MICROPANEL_HEADLESS_NO_SYSTEMCTL:-}" = 1 ] || {
+		if [ "$1" = on ]; then
+			systemctl stop "$LAUNCHER" 2>/dev/null
+			systemctl reset-failed "$LAUNCHER" 2>/dev/null
+		else
+			# Its own ExecConditions decide (an external video source keeps it stopped).
+			systemctl start --no-block "$LAUNCHER" 2>/dev/null
+		fi
+	}
+	get
+}
+
+case "${1:-get}" in
+get) get ;;
+on | off) set_switch "$1" ;;
+is-attended) [ "$(get)" = off ] ;;
+*) echo "usage: $0 [get|on|off|is-attended]" >&2; exit 2 ;;
+esac

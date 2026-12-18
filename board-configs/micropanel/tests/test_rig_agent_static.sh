@@ -53,7 +53,7 @@ grep -Fq '| `rigd/` |' "$board/PERSISTENCE.md" || fail 'PERSISTENCE.md does not 
 # --- nothing about one bench: no addresses, serial numbers or secrets ---------------------
 # The new hook, the lines this work added to the lists and to PERSISTENCE.md, the skeleton's
 # and ab-update.conf's rigd lines.
-public=$( { cat "$hook"
+public=$( { cat "$hook" "$board/packages/rig-tools-hook.sh"
             grep -h -B8 -Fx "$line" "$board/hooks.txt" "$board/hooks-ab.txt"
             grep -h -F 'rigd' "$board/PERSISTENCE.md" "$board/ab-update.conf" "$board/packages/micropanel-data-skeleton.sh" \
                 "$board/runtime-deps.txt" "$board/runtime-deps-ab.txt"
@@ -85,5 +85,37 @@ out=$(HOOK_LOCAL_SOURCE="$work/none" HOOK_INSTALL_DEST=/home/pi/rig-agent bash "
 mkdir -p "$work/ok/share"; printf '#!/bin/sh\nexit 99\n' > "$work/ok/share/install-image.sh"; chmod +x "$work/ok/share/install-image.sh"
 out=$(HOOK_LOCAL_SOURCE="$work/ok" HOOK_INSTALL_DEST=/home/pi/rig-agent bash "$hook" 2>&1) && fail 'hook accepted /home/pi'
 grep -Fq 'must be under /opt' <<< "$out" || fail "a prefix under /home/pi refused for another reason: $out"
+
+# --- rig-tools: the flash tools rigd runs, copied out of /home ------------------------------
+tools_hook="$board/packages/rig-tools-hook.sh"
+[ -x "$tools_hook" ] || fail "hook missing or not executable: $tools_hook"
+bash -n "$tools_hook"
+for list in hooks.txt hooks-ab.txt; do
+    [ "$(grep -cFx 'packages/rig-tools-hook.sh' "$board/$list")" = 1 ] || fail "$list must run the rig-tools hook once"
+    here=$(grep -nFx 'packages/rig-tools-hook.sh' "$board/$list" | cut -d: -f1)
+    for before in 'rh850-flash-tools|local' 'trabucayre/openFPGALoader' '^packages/streamdeck-ctrl-hook\.sh'; do
+        there=$(grep -n -- "$before" "$board/$list" | grep -v '^[0-9]*:#' | head -1 | cut -d: -f1)
+        [ -n "$there" ] && [ "$there" -lt "$here" ] || fail "$list: rig-tools must run after '$before'"
+    done
+done
+if grep -Eq 'systemctl|ln -s' "$tools_hook"; then fail 'the rig-tools hook starts something or links into /home'; fi
+tree="$work/tools-root"
+mp="$tree/home/pi/micropanel"; sd="$tree/home/pi/streamdeck-ctrl/screens/display-control/scripts"
+mkdir -p "$mp/bin" "$mp/share/rh850-flash-tools/profiles/targets" "$mp/fpga/bin" "$mp/fpga/share/openFPGALoader" "$sd"
+for f in "$mp/bin/rh850-tool" "$mp/bin/bluebox" "$mp/bin/rh850flash" "$mp/fpga/bin/openFPGALoader" "$sd/fpga-ab-image.py"; do
+    printf '#!/bin/sh\n' > "$f"; chmod 0700 "$f"
+done
+: > "$mp/share/rh850-flash-tools/profiles/targets/x.conf"; : > "$mp/fpga/share/openFPGALoader/bridge.bit.gz"
+chmod 0600 "$mp/fpga/share/openFPGALoader/bridge.bit.gz"
+RIG_TOOLS_ROOT="$tree" bash "$tools_hook" >/dev/null || fail 'the rig-tools hook failed on a complete tree'
+for f in rh850/bin/rh850-tool rh850/bin/bluebox rh850/bin/rh850flash fpga/bin/openFPGALoader fpga/bin/fpga-ab-image.py; do
+    [ "$(stat -c %a "$tree/opt/rig-tools/$f")" = 755 ] || fail "rig-tools: $f is not 0755"
+done
+[ "$(stat -c %a "$tree/opt/rig-tools/fpga/share/openFPGALoader/bridge.bit.gz")" = 644 ] || fail 'rig-tools: the bridge is not readable by all'
+[ -f "$tree/opt/rig-tools/rh850/share/rh850-flash-tools/profiles/targets/x.conf" ] || fail 'rig-tools: the profiles are missing'
+[ -z "$(find "$tree/opt/rig-tools" -type l -o -perm /022)" ] || fail 'rig-tools: a link, or something writable by others'
+rm "$sd/fpga-ab-image.py"
+out=$(RIG_TOOLS_ROOT="$tree" bash "$tools_hook" 2>&1) && fail 'the rig-tools hook accepted a tree without the image checker'
+grep -Fq 'streamdeck-ctrl must run before' <<< "$out" || fail "rig-tools refused for another reason: $out"
 
 echo "rig-agent static contract: ok"

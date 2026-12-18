@@ -91,6 +91,11 @@ packages/rig-agent-hook.sh|file://${REPOBINS}/pi-rig-agent|local|/opt/rig-agent|
 #streamdeck-ctrl hook - screen name passed via HOOK_GIT_TAG field
 packages/streamdeck-ctrl-hook.sh|https://github.com/hackboxguy/streamdeck-ctrl.git|display-control|/home/pi/streamdeck-ctrl|socat
 
+#rig-tools: the flash tools rigd runs (rh850-tool, bluebox, rh850flash, openFPGALoader, the FPGA image
+#checker), copied to root-owned /opt/rig-tools because rigd's own user cannot read /home/pi. Must stay
+#after the rh850-flash-tools, openFPGALoader and streamdeck-ctrl hooks: it copies what they installed.
+packages/rig-tools-hook.sh
+
 #disptool/automated-test-scripts (post-install: copy udev rules for the i1 Display Pro and the Minolta CA-310)
 ../../custom-pi-imager/packages/generic-package-hook.sh|file://${REPOBINS}/archsp6|local|/home/pi/micropanel||cp /home/pi/micropanel/share/disptool/display-test-framework/config/udev/99-i1display.rules /etc/udev/rules.d/;cp /home/pi/micropanel/share/disptool/display-test-framework/config/udev/99-minolta-ca310.rules /etc/udev/rules.d/
 
